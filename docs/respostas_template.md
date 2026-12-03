@@ -1,14 +1,14 @@
 # Respostas do Template: Relatório Projeto, Modelos Generativos para Imagens
 
-Este documento preenche os campos do `template-relatorio-projeto.pdf` para o projeto DeepCache. O trabalho foi desenvolvido individualmente, com um único autor. Os marcadores `[PREENCHER APÓS EXECUÇÃO NO COLAB]` indicam os campos que dependem da execução do notebook `notebooks/projeto_deepcache_colab.ipynb` na GPU T4.
+Este documento preenche os campos do `template-relatorio-projeto.pdf` para o projeto DeepCache. O trabalho foi desenvolvido individualmente, com um único autor. Os números desta versão vêm da execução do notebook `notebooks/projeto_deepcache_colab.ipynb` no Google Colab, com GPU Tesla T4, e estão salvos em `results/`.
 
 ---
 
 ## Cabeçalho
 
 - **Estudante (projeto individual):** [Nome Completo]
-- **Data:** [PREENCHER APÓS EXECUÇÃO NO COLAB]
-- **Link do Código:** [URL do repositório GitHub] / [URL do notebook no Google Colab]
+- **Data:** [DD/MM/AAAA da entrega]
+- **Link do Código:** https://github.com/warleyr/deepcache-experiment (branch `resultados-colab`) / [URL do notebook no Google Colab]
 
 ---
 
@@ -41,20 +41,20 @@ O artigo avalia Stable Diffusion com prompts do PartiPrompts e do MS-COCO 2017, 
 ## Ambiente de Execução
 
 - **Plataforma:** [X] Google Colab
-- **Acelerador / VRAM:** NVIDIA Tesla T4, 15 GB
-- **Framework e bibliotecas:** Python 3.x, PyTorch (versão do runtime do Colab), Diffusers 0.43.x, Transformers 5.x, DeepCache 0.1.1, LPIPS e TorchMetrics. As versões exatas são impressas pelo Bloco 1 do notebook.
+- **Acelerador / VRAM:** NVIDIA Tesla T4, 14,56 GB de VRAM total (reportado pelo Bloco 1)
+- **Framework e bibliotecas:** Python 3.13.16, PyTorch 2.14.1+cu130, Diffusers 0.43.0, Transformers 5.24.0, Hugging Face Hub 1.33.0, Tokenizers 0.23.3, DeepCache 0.1.1, LPIPS e TorchMetrics.
 
 ## Uso do código original
 
 - [ ] Código executou sem problemas.
-- [X] Código precisou de ajustes de dependências/caminhos: o notebook embute os 5 prompts oficiais e valida o scheduler, sem depender de clonar o repositório.
+- [X] Código precisou de ajustes de dependências/caminhos: o notebook embute os 5 prompts oficiais, para rodar sem clonar o repositório, e valida o scheduler antes das medições.
 - [ ] Não executou por erro crítico.
 
 **Configuração do experimento:**
 
 - Modelo: `runwayml/stable-diffusion-v1-5`, float16, atenção fatiada (`attention slicing = max`).
-- Scheduler: PLMS, implementado como `PNDMScheduler(skip_prk_steps=True)` com 50 passos. Antes de cada medição, o notebook valida que não há timesteps duplicados. Se houver, troca para `LMSDiscreteScheduler`, que é o fallback. [PREENCHER APÓS EXECUÇÃO NO COLAB: scheduler usado, impresso pelo Bloco 3]
-- Guidance 7.5, resolução 512×512, seed 42, mesmos passos para as três versões.
+- Scheduler: o artigo usa PLMS. O notebook tentou `PNDMScheduler(skip_prk_steps=True)` com 50 passos, mas esse scheduler gerou timesteps duplicados, e a validação trocou para `LMSDiscreteScheduler` com 50 timesteps únicos. **Os resultados deste relatório usam LMS, não PLMS.** LMS é um sampler multipasso linear diferente do PLMS do artigo, então esse é um desvio do protocolo original.
+- Guidance 7.5, resolução 512×512, seed 42, mesmos 50 passos para as três versões.
 - DeepCache oficial: `DeepCacheSDHelper`, `cache_interval=3`, `cache_branch_id=0`.
 
 **Execução do baseline oficial:**
@@ -73,7 +73,7 @@ finally:
     helper.disable()
 ```
 
-Sem cache, o helper permanece desativado. Com `cache_interval=3`, a U-Net completa é calculada nos passos cujo índice é múltiplo de 3 (17 passos de 50). Nos demais, os blocos reutilizam a saída do passo anterior.
+Sem cache, o helper permanece desativado. Com `cache_interval=3`, a U-Net completa é calculada nos passos cujo índice é múltiplo de 3, ou seja, 17 de 50 passos. Nos demais, os blocos reutilizam a saída do passo anterior. O notebook confirmou esses 17 passos completos em todos os 5 prompts.
 
 ## Uso de pesos
 
@@ -187,8 +187,20 @@ Chamada: `kwargs['callback_on_step_end'] = make_adaptive_callback(helper)` e `kw
 - **Prompts de calibração (exclusivos):** 3 prompts que não aparecem na avaliação final, listados no Bloco 2 do notebook.
 - **Critério:** entre os candidatos com queda de CLIP Score de no máximo 0,01 em relação ao Stable Diffusion sem cache nos prompts de calibração, escolhe-se o que economiza mais passos completos. Se nenhum atender, escolhe-se o de menor queda.
 - **Avaliação final:** o tau escolhido roda nos 5 prompts oficiais de `data/prompts_geracao.txt`, que estão embutidos no notebook com `assert len(OFFICIAL_PROMPTS) == 5`.
-- **Tabela de calibração:** [PREENCHER APÓS EXECUÇÃO NO COLAB: copiar a tabela impressa pelo Bloco 5]
-- **tau escolhido:** [PREENCHER APÓS EXECUÇÃO NO COLAB: valor impresso pelo Bloco 5]
+
+**Resultado da calibração** (impresso pelo Bloco 5):
+
+| tau | Passos completos (de 50) | Passos economizados | Latência média (s) | CLIP médio | Queda de CLIP vs. sem cache |
+|---:|---:|---:|---:|---:|---:|
+| 0,015 | 50,0 | 0,0 | 10,725 | 0,3583 | 0,0000 |
+| 0,020 | 50,0 | 0,0 | 10,989 | 0,3583 | 0,0000 |
+| 0,030 | 50,0 | 0,0 | 10,970 | 0,3583 | 0,0000 |
+
+Sem cache nos prompts de calibração: CLIP médio 0,3583 e latência média 9,981 s.
+
+**Leitura desse resultado:** nenhum dos três valores de tau economizou passos. Em todos os 50 passos de cada prompt de calibração, a distância relativa L2 ficou acima de 0,030, então o gatilho disparou sempre. Como as três configurações geraram exatamente as mesmas imagens, o critério empatou e o notebook escolheu tau = 0,015 pela ordem da lista. **Essa escolha não tem valor informativo.** A calibração não encontrou nenhum limiar útil dentro da faixa testada.
+
+**tau escolhido para a avaliação final:** 0,015 (escolhido por empate, ver acima).
 
 ---
 
@@ -196,73 +208,75 @@ Chamada: `kwargs['callback_on_step_end'] = make_adaptive_callback(helper)` e `kw
 
 ## Comparativo Visual
 
-| Prompt | Sem Cache (Stable Diffusion) | DeepCache Oficial | DeepCache Adaptativo |
+| Prompt | Sem Cache (Stable Diffusion) | DeepCache Oficial | DeepCache Adaptativo (tau = 0,015) |
 |---|---|---|---|
-| 1 | [PREENCHER APÓS EXECUÇÃO NO COLAB] | [PREENCHER APÓS EXECUÇÃO NO COLAB] | [PREENCHER APÓS EXECUÇÃO NO COLAB] |
-| 2 | [PREENCHER APÓS EXECUÇÃO NO COLAB] | [PREENCHER APÓS EXECUÇÃO NO COLAB] | [PREENCHER APÓS EXECUÇÃO NO COLAB] |
-| 3 | [PREENCHER APÓS EXECUÇÃO NO COLAB] | [PREENCHER APÓS EXECUÇÃO NO COLAB] | [PREENCHER APÓS EXECUÇÃO NO COLAB] |
-| 4 | [PREENCHER APÓS EXECUÇÃO NO COLAB] | [PREENCHER APÓS EXECUÇÃO NO COLAB] | [PREENCHER APÓS EXECUÇÃO NO COLAB] |
-| 5 | [PREENCHER APÓS EXECUÇÃO NO COLAB] | [PREENCHER APÓS EXECUÇÃO NO COLAB] | [PREENCHER APÓS EXECUÇÃO NO COLAB] |
+| 1 | `results/prompt_01_sem_cache.png` | `results/prompt_01_deepcache_oficial.png` | `results/prompt_01_deepcache_adaptativo.png` |
+| 2 | `results/prompt_02_sem_cache.png` | `results/prompt_02_deepcache_oficial.png` | `results/prompt_02_deepcache_adaptativo.png` |
+| 3 | `results/prompt_03_sem_cache.png` | `results/prompt_03_deepcache_oficial.png` | `results/prompt_03_deepcache_adaptativo.png` |
+| 4 | `results/prompt_04_sem_cache.png` | `results/prompt_04_deepcache_oficial.png` | `results/prompt_04_deepcache_adaptativo.png` |
+| 5 | `results/prompt_05_sem_cache.png` | `results/prompt_05_deepcache_oficial.png` | `results/prompt_05_deepcache_adaptativo.png` |
 
-**Arquivo gerado pelo notebook:** `results/comparacao_visual.png` (Bloco 7). Para inserir as imagens, use os arquivos `results/prompt_XX_sem_cache.png`, `results/prompt_XX_deepcache_oficial.png` e `results/prompt_XX_deepcache_adaptativo.png`.
+**Grade com as 15 imagens:** `results/comparacao_visual.png`. Para o PDF, insira a grade ou as imagens individuais nas colunas correspondentes.
 
 ## Análise Visual
 
-[PREENCHER APÓS EXECUÇÃO NO COLAB: comparar nitidez, textura, aderência ao prompt, ruído e artefatos entre as três versões. Descrever só o que aparece nas imagens geradas.]
+Na grade, a coluna do DeepCache adaptativo é visualmente idêntica à do Stable Diffusion sem cache nos cinco prompts. Essa igualdade é consistente com o LPIPS de 0,0000 e com o CLIP idêntico nos cinco prompts. A razão é o gatilho nunca disparar, conforme a Seção 3.
+
+O DeepCache oficial preserva a cena principal, a composição geral e a iluminação em todos os prompts. As diferenças aparecem em detalhes e, em um caso, na composição:
+
+- **Prompt 1 (cidade cyberpunk):** o enquadramento e as luzes são muito próximos. A diferença está em detalhes finos das fachadas e do reflexo na rua.
+- **Prompt 2 (golden retriever):** a diferença é a mais forte. O filhote aparece sem o capacete de astronauta, com fundo e postura diferentes. Esse prompt tem a maior queda de CLIP Score (de 0,3515 para 0,3058) e o maior LPIPS (0,2724).
+- **Prompt 3 (cabana na floresta):** composição e luz próximas, com pequenas mudanças na neve e nas árvores.
+- **Prompt 4 (relógio mecânico):** o conjunto de engrenagens muda de arranjo, mas a estrutura dourada e os detalhes azuis permanecem.
+- **Prompt 5 (jardim japonês):** imagem muito próxima. Não se vê perda de nitidez nem ruído adicional na escala da grade.
+
+A grade tem 256 px por imagem, então artefatos finos não podem ser avaliados com segurança a partir dela.
 
 ## Métricas e Desempenho
 
-**Onde colar:** copiar a tabela impressa pelo Bloco 7 do notebook (também salva em `results/tabela_resultados.md`) no lugar da tabela abaixo.
+**Resultados por método (médias sobre os 5 prompts, impressos pelo Bloco 7):**
 
 | Método | Latência média (s) | Speedup | Pico de VRAM (MB) | Passos completos executados (de 50) | CLIP Score médio | LPIPS médio vs. sem cache |
 |---|---:|---:|---:|---:|---:|---:|
-| Stable Diffusion sem cache | [PREENCHER APÓS EXECUÇÃO NO COLAB] | 1,00x | [PREENCHER APÓS EXECUÇÃO NO COLAB] | 50 | [PREENCHER APÓS EXECUÇÃO NO COLAB] | 0,0000 |
-| DeepCache oficial | [PREENCHER APÓS EXECUÇÃO NO COLAB] | [PREENCHER APÓS EXECUÇÃO NO COLAB] | [PREENCHER APÓS EXECUÇÃO NO COLAB] | [PREENCHER APÓS EXECUÇÃO NO COLAB] | [PREENCHER APÓS EXECUÇÃO NO COLAB] | [PREENCHER APÓS EXECUÇÃO NO COLAB] |
-| DeepCache adaptativo (tau escolhido) | [PREENCHER APÓS EXECUÇÃO NO COLAB] | [PREENCHER APÓS EXECUÇÃO NO COLAB] | [PREENCHER APÓS EXECUÇÃO NO COLAB] | [PREENCHER APÓS EXECUÇÃO NO COLAB] | [PREENCHER APÓS EXECUÇÃO NO COLAB] | [PREENCHER APÓS EXECUÇÃO NO COLAB] |
+| Stable Diffusion sem cache | 11,994 | 1,00x | 3835,8 | 50 | 0,3477 | 0,0000 |
+| DeepCache oficial | 4,674 | 2,57x | 3949,9 | 17 | 0,3433 | 0,1632 |
+| DeepCache adaptativo (tau = 0,015) | 10,865 | 1,10x | 3949,9 | 50 | 0,3477 | 0,0000 |
 
-**Detalhes por prompt:** `results/metricas_resultados.csv`. **Resumo em JSON, com calibração:** `results/resumo_resultados.json`.
+**Notas sobre esses números:**
+
+- O speedup de 2,57x do DeepCache oficial é uma média. A mediana das latências dá 2,27x (10,578 s contra 4,665 s). A diferença vem do primeiro prompt, cujo baseline levou 14,909 s, mais que os outros.
+- O speedup de 1,10x do adaptativo também depende desse mesmo outlier. Pela mediana, o adaptativo fica em 0,97x (10,578 s contra 10,886 s). Como o adaptativo executa a U-Net completa em todos os passos, ele não tem economia de cálculo a explicar esse número. A diferença de cerca de 3% a 4% em relação ao baseline, nos prompts 2 a 5, é compatível com o custo do callback (cálculo de normas e sincronização a cada passo), mas o notebook não mede isso separadamente.
+- Pico de VRAM: o DeepCache usa 114 MB a mais que o baseline (3949,9 MB contra 3835,8 MB, cerca de 3%), por guardar as features do cache.
+- CLIP Score é a similaridade de cosseno entre imagem e prompt pelo ViT-B/32 (valores típicos perto de 0,35, não escala de 0 a 100).
+
+**Métricas por prompt:** `results/metricas_resultados.csv`. Os valores abaixo são calculados a partir desse arquivo.
+
+| Prompt | Latência sem cache (s) | Latência oficial (s) | Latência adaptativa (s) | Speedup oficial | Speedup adaptativo | LPIPS oficial | LPIPS adaptativo | CLIP sem cache | CLIP oficial | CLIP adaptativo |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 14,910 | 4,612 | 10,689 | 3,23x | 1,39x | 0,1249 | 0,0000 | 0,3117 | 0,3218 | 0,3117 |
+| 2 | 10,578 | 4,716 | 11,001 | 2,24x | 0,96x | 0,2724 | 0,0000 | 0,3515 | 0,3058 | 0,3515 |
+| 3 | 13,524 | 4,716 | 10,886 | 2,87x | 1,24x | 0,1047 | 0,0000 | 0,3668 | 0,3757 | 0,3668 |
+| 4 | 10,465 | 4,663 | 10,856 | 2,24x | 0,96x | 0,1965 | 0,0000 | 0,3753 | 0,3805 | 0,3753 |
+| 5 | 10,491 | 4,665 | 10,893 | 2,25x | 0,96x | 0,1177 | 0,0000 | 0,3334 | 0,3330 | 0,3334 |
+
+Os speedups por prompt foram calculados como latência sem cache dividida pela latência do método. O CLIP do adaptativo é igual ao do baseline nos cinco prompts.
 
 ### A hipótese se confirmou?
 
 - [ ] Sim
 - [ ] Parcialmente
-- [ ] Não
+- [X] Não
 
-**Justificativa curta:** [PREENCHER APÓS EXECUÇÃO NO COLAB: citar o número de passos completos economizados, a variação de latência e a queda de CLIP Score e LPIPS, com os valores reais do notebook.]
+**Justificativa curta:** a hipótese do cache adaptativo não se confirmou. Em nenhum dos 50 passos dos prompts de calibração ou dos 5 prompts oficiais o gatilho deixou de disparar, então o adaptativo executou 50 de 50 passos completos, como o baseline. Não há economia de cálculo, e a latência fica levemente acima do baseline. O DeepCache oficial confirmou o comportamento esperado, com 17 passos completos, speedup de 2,57x na média e queda de CLIP Score de 0,0044 (0,3477 para 0,3433). Esse ganho tem custo visual, principalmente no prompt 2, com LPIPS médio de 0,163.
 
 ---
 
 # 5. Diagnóstico de Falhas e Post-Mortem
 
-Preencher esta seção somente se a execução falhar. Se o notebook concluir, marcar como não aplicável.
-
-## Tipo de Falha Encontrada
-
-- [ ] Código legado com dependências incompatíveis / links quebrados
-- [ ] Limitação de GPU / Memória insuficiente (CUDA Out of Memory)
-- [ ] Instabilidade numérica (Loss virou NaN / Inf)
-- [ ] Colapso do modelo generativo (ruído puro ou imagem inválida)
-- [ ] Outro: [PREENCHER APÓS EXECUÇÃO NO COLAB, se houver]
-
-## Log de Erro ou Evidência Visual da Falha
-
-[PREENCHER APÓS EXECUÇÃO NO COLAB, se houver falha.]
-
-## Causa-Raiz Técnica
-
-[PREENCHER APÓS EXECUÇÃO NO COLAB, se houver falha.]
-
-## O que foi tentado para contornar
-
-- [ ] Reduziu batch size / resolução
-- [ ] Alterou o scheduler (PNDM para LMS)
-- [ ] Reduziu os passos de inferência
-- [ ] Outro: [PREENCHER APÓS EXECUÇÃO NO COLAB, se houver]
-
-**Resultado das tentativas:** [PREENCHER APÓS EXECUÇÃO NO COLAB, se houver falha.]
+Não aplicável. O notebook concluiu a execução e gerou todas as saídas. Uma limitação do experimento, não uma falha de execução, está descrita nas Seções 3 e 4: o gatilho adaptativo não disparou em nenhum passo, com os três valores de tau testados.
 
 ---
 
 # 6. Conclusão Rápida
 
-**Principal aprendizado prático:** [PREENCHER APÓS EXECUÇÃO NO COLAB: uma ou duas frases sobre o que a reprodução e a intervenção adaptativa mostraram sobre aceleração de Text-to-Image, qualidade visual e uso da T4.]
+**Principal aprendizado prático:** o DeepCache oficial reduziu a latência para cerca de 40% do baseline na T4, com 17 de 50 passos completos e queda pequena de CLIP Score, mas com diferenças visíveis em alguns prompts. O limiar adaptativo, medido por distância relativa L2 entre latents, nunca ficou abaixo de 0,015 nem de 0,030 nos passos testados, então não economizou nenhum passo; a intervenção precisa de outra calibração ou de outro sinal de decisão antes de ser avaliada como acelerador.
