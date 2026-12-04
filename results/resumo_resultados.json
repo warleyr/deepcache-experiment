@@ -1,0 +1,59 @@
+{
+  "scheduler": "LMSDiscreteScheduler",
+  "tau_escolhido": 0.015,
+  "calibracao": [
+    {
+      "tau": 0.015,
+      "passos_completos": 50.0,
+      "passos_economizados": 0.0,
+      "latencia_s": 12.34935748666669,
+      "clip": 0.2825585901737213,
+      "queda_clip": 0.0
+    },
+    {
+      "tau": 0.02,
+      "passos_completos": 50.0,
+      "passos_economizados": 0.0,
+      "latencia_s": 10.632900371999995,
+      "clip": 0.2825585901737213,
+      "queda_clip": 0.0
+    },
+    {
+      "tau": 0.03,
+      "passos_completos": 50.0,
+      "passos_economizados": 0.0,
+      "latencia_s": 12.324116603333323,
+      "clip": 0.2825585901737213,
+      "queda_clip": 0.0
+    }
+  ],
+  "avaliacao": [
+    {
+      "metodo": "Stable Diffusion sem cache",
+      "latencia_media_s": 10.630761167599962,
+      "pico_vram_mb": 3835.80126953125,
+      "passos_completos_medio": 50.0,
+      "clip_medio": 0.30380919575691223,
+      "lpips_medio": 0.0,
+      "speedup": 1.0
+    },
+    {
+      "metodo": "DeepCache oficial",
+      "latencia_media_s": 4.629435238399992,
+      "pico_vram_mb": 3949.87939453125,
+      "passos_completos_medio": 17.0,
+      "clip_medio": 0.3162700593471527,
+      "lpips_medio": 0.19980257302522658,
+      "speedup": 2.296340832121485
+    },
+    {
+      "metodo": "DeepCache adaptativo (tau=0.015)",
+      "latencia_media_s": 11.080819674799955,
+      "pico_vram_mb": 3949.87939453125,
+      "passos_completos_medio": 50.0,
+      "clip_medio": 0.30380919575691223,
+      "lpips_medio": 0.0,
+      "speedup": 0.9593840058399725
+    }
+  ]
+}
