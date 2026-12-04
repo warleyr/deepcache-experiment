@@ -5,5 +5,5 @@ __pycache__
 results/
 *.png
 *.jpg
-resultados_deepcache.zip
+*.zip
 content/*
